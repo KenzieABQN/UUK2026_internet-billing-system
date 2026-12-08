@@ -1,0 +1,110 @@
+generator client {
+  provider = "prisma-client"
+  output   = "../src/generated/prisma"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+enum Role {
+  ADMIN
+  CUSTOMER
+}
+
+enum SubscriptionStatus {
+  ACTIVE
+  INACTIVE
+}
+
+enum BillingStatus {
+  UNPAID
+  WAITING_VERIFICATION
+  PAID
+}
+
+enum PaymentStatus {
+  PENDING
+  APPROVED
+  REJECTED
+}
+
+model User {
+  id        String   @id @default(uuid()) @db.VarChar(36)
+  name      String   @db.VarChar(100)
+  email     String   @unique @db.VarChar(150)
+  password  String   @db.VarChar(255)
+  role      Role     @default(CUSTOMER)
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  subscriptions    Subscription[]
+  verifiedPayments Payment[]      @relation("PaymentVerifier")
+
+  @@map("users")
+}
+
+model ServiceProvider {
+  id            String   @id @default(uuid()) @db.VarChar(36)
+  name          String   @db.VarChar(100)
+  description   String?  @db.Text
+  speed         Int
+  pricePerMonth Decimal  @map("price_per_month") @db.Decimal(12, 2)
+  isActive      Boolean  @default(true) @map("is_active")
+  createdAt     DateTime @default(now()) @map("created_at")
+  updatedAt     DateTime @updatedAt @map("updated_at")
+
+  subscriptions Subscription[]
+
+  @@map("service_providers")
+}
+
+model Subscription {
+  id                String             @id @default(uuid()) @db.VarChar(36)
+  userId            String             @map("user_id") @db.VarChar(36)
+  serviceProviderId String             @map("service_provider_id") @db.VarChar(36)
+  status            SubscriptionStatus @default(ACTIVE)
+  registeredAt      DateTime           @default(now()) @map("registered_at")
+  createdAt         DateTime           @default(now()) @map("created_at")
+  updatedAt         DateTime           @updatedAt @map("updated_at")
+
+  user            User            @relation(fields: [userId], references: [id])
+  serviceProvider ServiceProvider @relation(fields: [serviceProviderId], references: [id])
+  billings        Billing[]
+
+  @@map("subscriptions")
+}
+
+model Billing {
+  id             String        @id @default(uuid()) @db.VarChar(36)
+  subscriptionId String        @map("subscription_id") @db.VarChar(36)
+  periodMonth    Int           @map("period_month")
+  periodYear     Int           @map("period_year")
+  amount         Decimal       @db.Decimal(12, 2)
+  dueDate        DateTime      @map("due_date") @db.Date
+  status         BillingStatus @default(UNPAID)
+  createdAt      DateTime      @default(now()) @map("created_at")
+  updatedAt      DateTime      @updatedAt @map("updated_at")
+
+  subscription Subscription @relation(fields: [subscriptionId], references: [id])
+  payment      Payment?
+
+  @@unique([subscriptionId, periodMonth, periodYear])
+  @@map("billings")
+}
+
+model Payment {
+  id           String        @id @default(uuid()) @db.VarChar(36)
+  billingId    String        @unique @map("billing_id") @db.VarChar(36)
+  paymentProof String        @map("payment_proof") @db.VarChar(255)
+  status       PaymentStatus @default(PENDING)
+  verifiedBy   String?       @map("verified_by") @db.VarChar(36)
+  verifiedAt   DateTime?     @map("verified_at")
+  createdAt    DateTime      @default(now()) @map("created_at")
+  updatedAt    DateTime      @updatedAt @map("updated_at")
+
+  billing  Billing @relation(fields: [billingId], references: [id])
+  verifier User?   @relation("PaymentVerifier", fields: [verifiedBy], references: [id])
+
+  @@map("payments")
+}
